@@ -3,6 +3,8 @@
 mod state;
 mod stats;
 
+pub use state::IngestionLock;
+
 use crate::scheduler_runtime::{
     ContentAdmissionDeferred, content_admission_available, content_job_from_meta,
     submit_index_batch, submit_optional_index_batch,
@@ -1753,7 +1755,7 @@ where
 async fn dispatch_pending_batch(
     _cfg: &AppConfig,
     batch: &PendingBatch,
-    lease: std::sync::Arc<std::fs::File>,
+    lease: std::sync::Arc<IngestionLock>,
 ) -> Result<()> {
     if batch.content_optional {
         submit_optional_index_batch(batch.worker.clone(), Some(lease)).await
@@ -1772,7 +1774,7 @@ async fn commit_pending_with_dispatch<D>(
     mut dispatch: D,
 ) -> Result<()>
 where
-    D: AsyncFnMut(&AppConfig, &PendingBatch, std::sync::Arc<std::fs::File>) -> Result<()>,
+    D: AsyncFnMut(&AppConfig, &PendingBatch, std::sync::Arc<IngestionLock>) -> Result<()>,
 {
     loop {
         store.save()?;
@@ -1828,7 +1830,7 @@ where
     }
 }
 
-async fn run_index_mutation<T, F>(lease: std::sync::Arc<std::fs::File>, mutation: F) -> Result<T>
+async fn run_index_mutation<T, F>(lease: std::sync::Arc<IngestionLock>, mutation: F) -> Result<T>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T> + Send + 'static,

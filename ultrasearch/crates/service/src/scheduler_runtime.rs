@@ -194,7 +194,7 @@ enum Submission {
 
 struct PendingIndexBatch {
     batch: IndexBatch,
-    mutation_lease: Option<Arc<std::fs::File>>,
+    mutation_lease: Option<Arc<scanner::IngestionLock>>,
     content_optional: bool,
     acknowledgement: oneshot::Sender<Result<DispatchOutcome, String>>,
 }
@@ -706,21 +706,21 @@ pub fn enqueue_content_job(job: JobSpec) -> bool {
 /// queueing, and detached blocking worker ownership. Legacy callers use None.
 pub async fn submit_index_batch(
     batch: IndexBatch,
-    mutation_lease: Option<Arc<std::fs::File>>,
+    mutation_lease: Option<Arc<scanner::IngestionLock>>,
 ) -> anyhow::Result<()> {
     submit_batch(batch, mutation_lease, false).await
 }
 
 pub(crate) async fn submit_optional_index_batch(
     batch: IndexBatch,
-    mutation_lease: Option<Arc<std::fs::File>>,
+    mutation_lease: Option<Arc<scanner::IngestionLock>>,
 ) -> anyhow::Result<()> {
     submit_batch(batch, mutation_lease, true).await
 }
 
 async fn submit_batch(
     batch: IndexBatch,
-    mutation_lease: Option<Arc<std::fs::File>>,
+    mutation_lease: Option<Arc<scanner::IngestionLock>>,
     content_optional: bool,
 ) -> anyhow::Result<()> {
     // An admitted durable transaction is indivisible. Reject an envelope the
@@ -2164,14 +2164,13 @@ mod tests {
         let mut runtime = SchedulerRuntime::new(&AppConfig::default());
         let root = tempfile::tempdir()?;
         let lock_path = root.path().join("ingestion.lock");
-        let lease = Arc::new(
+        let lease = Arc::new(scanner::IngestionLock::acquire(
             std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
                 .create_new(true)
                 .open(&lock_path)?,
-        );
-        lease.try_lock()?;
+        )?);
         let contender = std::fs::OpenOptions::new()
             .read(true)
             .write(true)

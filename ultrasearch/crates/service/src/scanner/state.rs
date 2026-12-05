@@ -155,9 +155,37 @@ pub(super) struct Checkpoints {
     pub deferred: Vec<DeferredFile>,
 }
 
+/// The exclusive lock on one ingestion state directory, shared through `Arc`
+/// by the store and every in-flight mutation lease.
+///
+/// The last owner unlocks explicitly before the handle closes. The lock
+/// belongs to the open file description, not to this handle, and a child
+/// process spawned anywhere in the service holds a duplicate descriptor until
+/// its `exec`. Closing our handle alone would leave the state locked through
+/// that window, so a prompt reopen could fail with "another service owns
+/// this ingestion state".
+#[derive(Debug)]
+pub struct IngestionLock(File);
+
+impl IngestionLock {
+    /// Take the exclusive lock on an open lock file without waiting.
+    pub(crate) fn acquire(file: File) -> Result<Self, std::fs::TryLockError> {
+        file.try_lock()?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for IngestionLock {
+    fn drop(&mut self) {
+        // Nothing useful can be done with a failure here: the handle closes
+        // next, which still releases the lock once no duplicate remains.
+        let _ = self.0.unlock();
+    }
+}
+
 pub(super) struct StateStore {
     path: PathBuf,
-    _lock: Arc<File>,
+    _lock: Arc<IngestionLock>,
     pub state: Checkpoints,
 }
 
@@ -179,8 +207,8 @@ impl StateStore {
             .read(true)
             .write(true)
             .open(Path::new(&cfg.paths.state_dir).join("ingestion.lock"))?;
-        lock.try_lock()
-            .context("another service owns this ingestion state")?;
+        let lock =
+            IngestionLock::acquire(lock).context("another service owns this ingestion state")?;
         let path = Path::new(&cfg.paths.state_dir).join("ingestion-v2.json");
         let previous = if path.try_exists()? {
             let file = File::open(&path)?;
@@ -384,7 +412,7 @@ impl StateStore {
 
     /// Blocking mutations can outlive their async caller. A lease keeps the
     /// same locked file handle open until the final mutation owner exits.
-    pub fn mutation_lease(&self) -> Arc<File> {
+    pub fn mutation_lease(&self) -> Arc<IngestionLock> {
         Arc::clone(&self._lock)
     }
 
@@ -2337,6 +2365,29 @@ mod tests {
     #[test]
     fn retry_budget_rotation_reaches_a_tail_file_after_restart() -> Result<()> {
         exercise_budgeted_retry_tail(1, 1)
+    }
+
+    #[test]
+    fn last_lease_releases_the_lock_while_a_duplicate_descriptor_survives() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let cfg = config(root.path());
+        let store = StateStore::open(&cfg)?;
+        let lease = store.mutation_lease();
+        // A child spawned anywhere in the process between fork and exec holds
+        // a duplicate of this descriptor (one open file description, one
+        // lock). try_clone makes the same kind of duplicate deterministically.
+        let inherited = lease.0.try_clone()?;
+        drop(store);
+        assert!(
+            StateStore::open(&cfg).is_err(),
+            "an outstanding mutation lease must keep owning the state"
+        );
+        drop(lease);
+        let reopened = StateStore::open(&cfg)
+            .context("the last lease must release the lock even while a duplicate survives")?;
+        drop(reopened);
+        drop(inherited);
+        Ok(())
     }
 
     #[test]

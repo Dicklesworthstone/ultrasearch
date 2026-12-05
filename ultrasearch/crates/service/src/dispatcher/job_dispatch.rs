@@ -112,7 +112,7 @@ impl JobDispatcher {
     pub async fn spawn_index_batch(
         &self,
         work: &IndexBatch,
-        mutation_lease: Option<Arc<std::fs::File>>,
+        mutation_lease: Option<Arc<crate::scanner::IngestionLock>>,
     ) -> Result<()> {
         anyhow::ensure!(!work.id.is_nil(), "worker batch identity must not be nil");
         let worker_lane = acquire_worker_lane().await?;
@@ -316,7 +316,7 @@ struct WorkerChild {
     // A cancelled async dispatcher cannot cancel an already running blocking
     // task. Keep session ownership until this child has exited or been reaped,
     // so another ingestion session cannot start behind a detached old writer.
-    _mutation_lease: Option<Arc<std::fs::File>>,
+    _mutation_lease: Option<Arc<crate::scanner::IngestionLock>>,
     _worker_lane: Option<tokio::sync::OwnedSemaphorePermit>,
 }
 
@@ -648,14 +648,13 @@ mod tests {
         // blocking child owner has acquired the lease, without timing sleeps.
         let root = tempfile::tempdir()?;
         let lock_path = root.path().join("ingestion.lock");
-        let lease = Arc::new(
+        let lease = Arc::new(crate::scanner::IngestionLock::acquire(
             std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
                 .create_new(true)
                 .open(&lock_path)?,
-        );
-        lease.try_lock()?;
+        )?);
         let contender = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
