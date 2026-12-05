@@ -206,8 +206,10 @@ mod tests {
                 )?)?)
                 .await?;
             // Keep the pipe alive until the client has consumed the response.
+            // Any outcome ends the wait (end of file or a stray byte), so the
+            // count itself is not needed.
             let mut end = [0];
-            server.read(&mut end).await?;
+            let _eof_or_byte = server.read(&mut end).await?;
             Ok::<_, anyhow::Error>(())
         });
         let response = tokio::time::timeout(Duration::from_secs(10), async {

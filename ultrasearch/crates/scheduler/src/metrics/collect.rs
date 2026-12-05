@@ -351,9 +351,7 @@ fn pdh_collect_and_sample(query: isize, counter: isize) -> windows::core::Result
 fn formatted_disk_rate(value: &PDH_FMT_COUNTERVALUE) -> windows::core::Result<u64> {
     // API success and counter-data success are separate PDH contracts.
     // Do not read the numeric union member unless CStatus is valid.
-    if value.CStatus != PDH_CSTATUS_VALID_DATA as u32
-        && value.CStatus != PDH_CSTATUS_NEW_DATA as u32
-    {
+    if value.CStatus != PDH_CSTATUS_VALID_DATA && value.CStatus != PDH_CSTATUS_NEW_DATA {
         return Err(windows::core::Error::new(
             windows::core::HRESULT(0x80004005u32 as i32),
             format!("invalid disk counter data (status 0x{:08x})", value.CStatus).into(),
@@ -576,7 +574,7 @@ mod tests {
             value.CStatus = status;
             assert!(formatted_disk_rate(&value).is_err());
         }
-        for status in [PDH_CSTATUS_VALID_DATA as u32, PDH_CSTATUS_NEW_DATA as u32] {
+        for status in [PDH_CSTATUS_VALID_DATA, PDH_CSTATUS_NEW_DATA] {
             value.CStatus = status;
             value.Anonymous.doubleValue = 1_000.0;
             assert_eq!(formatted_disk_rate(&value).unwrap(), 1_000);
