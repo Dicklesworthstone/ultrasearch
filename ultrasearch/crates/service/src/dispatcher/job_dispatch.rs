@@ -294,7 +294,10 @@ impl JobDispatcher {
     }
 }
 
-fn validate_worker_commit(index_dir: &Path, batch_id: uuid::Uuid) -> Result<Vec<core_types::DocKey>> {
+fn validate_worker_commit(
+    index_dir: &Path,
+    batch_id: uuid::Uuid,
+) -> Result<Vec<core_types::DocKey>> {
     // Do not create an index here: an absent committed index is a failed ACK.
     let index = tantivy::Index::open_in_dir(index_dir)?;
     content_index::validate_schema(&index)?;
@@ -475,7 +478,12 @@ mod tests {
         let report = record_problem(root.path(), &batch, "receipt missing", None, &output)?;
         let report: serde_json::Value = serde_json::from_slice(&std::fs::read(report)?)?;
         for (stream, suffix) in [("stdout", "stdout-final\n"), ("stderr", "stderr-final\n")] {
-            assert!(report["output"][stream]["text"].as_str().unwrap().ends_with(suffix));
+            assert!(
+                report["output"][stream]["text"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with(suffix)
+            );
             assert!(report["output"][stream]["dropped_bytes"].as_u64().unwrap() > 0);
         }
         assert!(report["deferred_count"].is_null());

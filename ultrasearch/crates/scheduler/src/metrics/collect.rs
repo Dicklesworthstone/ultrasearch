@@ -391,8 +391,8 @@ mod tests {
     fn disk_busy_threshold_applied() {
         let mut sampler = SystemLoadSampler::new(1_000);
         let load = sampler.sample();
-        let computed_flag = !sampler.disk_sample_available()
-            || load.disk_bytes_per_sec >= sampler.disk_threshold();
+        let computed_flag =
+            !sampler.disk_sample_available() || load.disk_bytes_per_sec >= sampler.disk_threshold();
         assert_eq!(load.disk_busy, computed_flag);
         assert!(load.sample_duration.as_millis() > 0);
     }
@@ -447,8 +447,14 @@ mod tests {
             interval_disk_rate([(u64::MAX, 0)], Duration::from_secs(1)),
             Some(u64::MAX)
         );
-        assert_eq!(interval_disk_rate([(0, 0)], Duration::from_secs(1)), Some(0));
-        assert_eq!(interval_disk_rate([(1, 0)], Duration::from_secs(3)), Some(0));
+        assert_eq!(
+            interval_disk_rate([(0, 0)], Duration::from_secs(1)),
+            Some(0)
+        );
+        assert_eq!(
+            interval_disk_rate([(1, 0)], Duration::from_secs(3)),
+            Some(0)
+        );
     }
 
     #[test]

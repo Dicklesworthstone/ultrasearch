@@ -49,7 +49,9 @@ pub(super) struct OutputReservation {
 
 impl OutputReservation {
     pub fn reserve() -> Result<Self> {
-        Self::from_pool(Arc::clone(READERS.get_or_init(|| Arc::new(Semaphore::new(2)))))
+        Self::from_pool(Arc::clone(
+            READERS.get_or_init(|| Arc::new(Semaphore::new(2))),
+        ))
     }
 
     fn from_pool(pool: Arc<Semaphore>) -> Result<Self> {
@@ -197,8 +199,16 @@ impl WorkerOutput {
             }
         }
         CapturedOutput {
-            stdout: self.stdout.lock().unwrap_or_else(|e| e.into_inner()).snapshot(),
-            stderr: self.stderr.lock().unwrap_or_else(|e| e.into_inner()).snapshot(),
+            stdout: self
+                .stdout
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .snapshot(),
+            stderr: self
+                .stderr
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .snapshot(),
         }
     }
 }
@@ -378,7 +388,10 @@ mod tests {
         assert!(output.stderr.text.ends_with("stderr-final"));
         assert_eq!(output.stdout.total_bytes, stdout.len() as u64);
         assert_eq!(output.stderr.total_bytes, stderr.len() as u64);
-        assert_eq!(output.stdout.dropped_bytes, (stdout.len() - TAIL_BYTES) as u64);
+        assert_eq!(
+            output.stdout.dropped_bytes,
+            (stdout.len() - TAIL_BYTES) as u64
+        );
         assert_eq!(pool.available_permits(), 2);
         Ok(())
     }
@@ -428,8 +441,8 @@ mod tests {
         assert!(output.incomplete());
         assert!(OutputReservation::from_pool(Arc::clone(&pool)).is_err());
         release.send(())?;
-        let _released = tokio::time::timeout(Duration::from_secs(2), pool.acquire_many_owned(2))
-            .await??;
+        let _released =
+            tokio::time::timeout(Duration::from_secs(2), pool.acquire_many_owned(2)).await??;
         Ok(())
     }
 
@@ -482,11 +495,13 @@ mod tests {
     fn service_command_disables_previews_and_always_requests_warning_diagnostics() {
         let mut command = Command::new("index-worker");
         configure_command(&mut command);
-        let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy()).collect();
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy())
+            .collect();
         assert_eq!(args, ["--preview-chars", "0"]);
         assert!(command.get_envs().any(|(key, value)| {
-            key == std::ffi::OsStr::new("RUST_LOG")
-                && value == Some(std::ffi::OsStr::new("warn"))
+            key == std::ffi::OsStr::new("RUST_LOG") && value == Some(std::ffi::OsStr::new("warn"))
         }));
     }
 }

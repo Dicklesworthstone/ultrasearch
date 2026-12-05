@@ -302,7 +302,9 @@ impl StatusProvider for BasicStatusProvider {
         if let Ok(guard) = self.worker_problem.read()
             && let Some(summary) = guard.as_ref()
         {
-            snapshot.scheduler_state.push_str("; last_worker_problem(historical)=");
+            snapshot
+                .scheduler_state
+                .push_str("; last_worker_problem(historical)=");
             snapshot.scheduler_state.push_str(summary);
         }
         snapshot
@@ -320,7 +322,11 @@ mod tests {
         provider.update_scheduler_state("idle");
         *provider.ingestion_state.write().unwrap() = "degraded: 1 files deferred".into();
         let pending = provider.snapshot();
-        assert!(pending.scheduler_state.contains("ingestion=degraded: 1 files deferred"));
+        assert!(
+            pending
+                .scheduler_state
+                .contains("ingestion=degraded: 1 files deferred")
+        );
         assert!(pending.scheduler_state.contains("key=7:42"));
         *provider.ingestion_state.write().unwrap() =
             "watching; last bounded journal read succeeded".into();
@@ -329,13 +335,23 @@ mod tests {
             assert!(recovered.scheduler_state.contains("ingestion=watching"));
             assert!(!recovered.scheduler_state.contains("degraded"));
             assert_eq!(
-                recovered.scheduler_state.matches("last_worker_problem(historical)").count(),
+                recovered
+                    .scheduler_state
+                    .matches("last_worker_problem(historical)")
+                    .count(),
                 1
             );
         }
         provider.update_worker_problem(&"📄".repeat(4096));
         assert_eq!(
-            provider.worker_problem.read().unwrap().as_ref().unwrap().chars().count(),
+            provider
+                .worker_problem
+                .read()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .chars()
+                .count(),
             512
         );
     }

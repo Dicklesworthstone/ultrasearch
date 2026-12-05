@@ -427,11 +427,12 @@ mod tests {
     #[test]
     fn threshold_reload_reclassifies_without_resetting_reader_or_same_state_time() {
         let mut samples = VecDeque::from([Some(45_000), Some(45_000), Some(45_000), None]);
-        let mut tracker = IdleTracker::with_reader(
-            Duration::from_secs(15),
-            Duration::from_secs(60),
-            || samples.pop_front().expect("reload must not consume a sample"),
-        );
+        let mut tracker =
+            IdleTracker::with_reader(Duration::from_secs(15), Duration::from_secs(60), || {
+                samples
+                    .pop_front()
+                    .expect("reload must not consume a sample")
+            });
         assert_eq!(tracker.sample().state, IdleState::WarmIdle);
         let unchanged_transition = Instant::now() - Duration::from_secs(10);
         tracker.last_transition = unchanged_transition;
@@ -450,11 +451,10 @@ mod tests {
 
     #[test]
     fn invalid_threshold_reload_leaves_both_thresholds_and_reader_intact() {
-        let mut tracker = IdleTracker::with_reader(
-            Duration::from_secs(15),
-            Duration::from_secs(60),
-            || Some(45_000),
-        );
+        let mut tracker =
+            IdleTracker::with_reader(Duration::from_secs(15), Duration::from_secs(60), || {
+                Some(45_000)
+            });
         let rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             tracker.set_thresholds(Duration::from_secs(90), Duration::from_secs(30));
         }));
@@ -487,9 +487,8 @@ mod tests {
     fn missing_input_never_permits_background_work_even_at_zero_thresholds() {
         for threshold in [Duration::ZERO, Duration::from_secs(60)] {
             let mut samples = VecDeque::from([Some(90_000), None, None, Some(90_000)]);
-            let mut tracker = IdleTracker::with_reader(threshold, threshold, || {
-                samples.pop_front().unwrap()
-            });
+            let mut tracker =
+                IdleTracker::with_reader(threshold, threshold, || samples.pop_front().unwrap());
             assert_eq!(tracker.sample().state, IdleState::DeepIdle);
             for _ in 0..2 {
                 let sample = tracker.sample();
@@ -505,13 +504,27 @@ mod tests {
         let now = 133_000_000_000_000_000i64;
         let seconds = 10_000_000;
         assert_eq!(
-            session_idle(now, now - 2 * seconds, now - 100 * seconds, now - 90 * seconds),
+            session_idle(
+                now,
+                now - 2 * seconds,
+                now - 100 * seconds,
+                now - 90 * seconds
+            ),
             Some(Duration::from_secs(2))
         );
         // Full-width input timestamps are independent of uptime/DWORD wraps.
-        for shift in [0, i64::from(u32::MAX) * 10_000, 100 * i64::from(u32::MAX) * 10_000] {
+        for shift in [
+            0,
+            i64::from(u32::MAX) * 10_000,
+            100 * i64::from(u32::MAX) * 10_000,
+        ] {
             assert_eq!(
-                session_idle(now + shift, now + shift - seconds, now - seconds, now - seconds),
+                session_idle(
+                    now + shift,
+                    now + shift - seconds,
+                    now - seconds,
+                    now - seconds
+                ),
                 Some(Duration::from_secs(1))
             );
         }
@@ -520,9 +533,14 @@ mod tests {
             Some(Duration::from_secs(1))
         );
         for (current, input, logon, connected) in [
-            (now, 0, 1, 1), (0, 1, 1, 1), (now, 1, 0, 1),
-            (now, 1, 1, 0), (now, now + 1, 1, 1), (now, 1, now + 1, 1),
-            (now, 1, 1, now + 1), (i64::MAX, i64::MIN, 1, 1),
+            (now, 0, 1, 1),
+            (0, 1, 1, 1),
+            (now, 1, 0, 1),
+            (now, 1, 1, 0),
+            (now, now + 1, 1, 1),
+            (now, 1, now + 1, 1),
+            (now, 1, 1, now + 1),
+            (i64::MAX, i64::MIN, 1, 1),
         ] {
             assert_eq!(session_idle(current, input, logon, connected), None);
         }
@@ -532,7 +550,10 @@ mod tests {
     fn most_recent_interactive_session_controls_machine_idle() {
         let now = Instant::now();
         let mut clock = SessionClock::default();
-        assert_eq!(clock.observe(Some(observation(&[(2, 500_000), (1, 500_000)])), now), Some(0));
+        assert_eq!(
+            clock.observe(Some(observation(&[(2, 500_000), (1, 500_000)])), now),
+            Some(0)
+        );
         for second in 1..=65 {
             let sample = observation(&[(1, 500_000), (2, 500_000)]);
             assert_eq!(
@@ -565,7 +586,10 @@ mod tests {
         let mut clock = SessionClock::default();
         assert_eq!(clock.observe(Some(observation(&[(1, 0)])), now), Some(0));
         assert_eq!(
-            clock.observe(Some(observation(&[(1, u64::MAX)])), now + Duration::from_secs(1)),
+            clock.observe(
+                Some(observation(&[(1, u64::MAX)])),
+                now + Duration::from_secs(1)
+            ),
             Some(1000)
         );
         assert_eq!(
@@ -575,16 +599,25 @@ mod tests {
         // A long blocked worker, suspend, or observation failure cannot earn
         // idle credit for an interval in which activity was not observed.
         assert_eq!(
-            clock.observe(Some(observation(&[(1, 500_000)])), now + Duration::from_secs(90)),
+            clock.observe(
+                Some(observation(&[(1, 500_000)])),
+                now + Duration::from_secs(90)
+            ),
             Some(0)
         );
         assert_eq!(clock.observe(None, now + Duration::from_secs(91)), None);
         assert_eq!(
-            clock.observe(Some(observation(&[(1, 500_000)])), now + Duration::from_secs(92)),
+            clock.observe(
+                Some(observation(&[(1, 500_000)])),
+                now + Duration::from_secs(92)
+            ),
             Some(0)
         );
         // Reject backwards monotonic fixture input rather than underflowing.
-        assert_eq!(clock.observe(Some(observation(&[(1, 500_000)])), now), Some(0));
+        assert_eq!(
+            clock.observe(Some(observation(&[(1, 500_000)])), now),
+            Some(0)
+        );
     }
 
     #[test]
@@ -599,11 +632,17 @@ mod tests {
             );
         }
         assert_eq!(
-            clock.observe(Some(observation(&[(4, 500_000)])), now + Duration::from_secs(66)),
+            clock.observe(
+                Some(observation(&[(4, 500_000)])),
+                now + Duration::from_secs(66)
+            ),
             Some(0)
         );
         assert_eq!(
-            clock.observe(Some(observation(&[(4, 500_000)])), now + Duration::from_secs(67)),
+            clock.observe(
+                Some(observation(&[(4, 500_000)])),
+                now + Duration::from_secs(67)
+            ),
             Some(1000)
         );
         for field in ["logon", "connected", "input"] {
@@ -626,7 +665,11 @@ mod tests {
         let now = Instant::now();
         let mut clock = SessionClock::default();
         for mut invalid in [observation(&[]), observation(&[(1, 1000)])] {
-            invalid.idle = if invalid.sessions.is_empty() { Some(Duration::ZERO) } else { None };
+            invalid.idle = if invalid.sessions.is_empty() {
+                Some(Duration::ZERO)
+            } else {
+                None
+            };
             assert_eq!(clock.observe(Some(invalid), now), None);
             assert!(clock.previous.is_none());
         }
@@ -643,7 +686,10 @@ mod tests {
         let mut session = u32::MAX;
         // SAFETY: own process ID and a live output pointer.
         unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) }?;
-        ensure!(session == 0, "run this acceptance probe in service Session 0");
+        ensure!(
+            session == 0,
+            "run this acceptance probe in service Session 0"
+        );
         let observation = native::observation()?;
         ensure!(
             !observation.sessions.is_empty(),

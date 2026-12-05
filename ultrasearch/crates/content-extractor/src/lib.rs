@@ -574,7 +574,6 @@ impl ExtractousExtractor {
     fn build_engine(&self, ctx: &ExtractContext) -> extractous::Extractor {
         extractous::Extractor::new().set_extract_string_max_length(extractous_text_limit(ctx))
     }
-
 }
 
 #[cfg(feature = "extractous_backend")]
@@ -1006,10 +1005,18 @@ mod tests {
             assert_eq!(stack.backends.len(), if cfg!(windows) { 2 } else { 1 });
             assert_eq!(stack.backends[0].name(), "simple-text");
             assert_eq!(
-                stack.backends.iter().any(|backend| backend.name() == "ifilter"),
+                stack
+                    .backends
+                    .iter()
+                    .any(|backend| backend.name() == "ifilter"),
                 cfg!(windows)
             );
-            assert!(!stack.backends.iter().any(|backend| backend.name() == "noop"));
+            assert!(
+                !stack
+                    .backends
+                    .iter()
+                    .any(|backend| backend.name() == "noop")
+            );
         }
         assert_eq!(ExtractorStack::simple_only().backends.len(), 1);
     }
@@ -1021,13 +1028,14 @@ mod tests {
         let key = DocKey::from_parts(42, 0xabcd_0000_0000_0042);
         let source = "searchable source λ\n";
         for ext in [
-            "py", "pyi", "go", "java", "c", "h", "cc", "cpp", "cxx", "hh", "hpp", "hxx",
-            "cs", "swift", "kt", "kts", "rb", "js", "jsx", "mjs", "cjs", "sh", "bash",
-            "zsh", "fish", "ps1", "psm1", "psd1", "bat", "cmd", "yaml", "yml", "ini",
-            "cfg", "conf", "xml", "html", "htm", "css", "scss", "sql", "tex", "rst",
-            "adoc", "markdown", "tsv",
+            "py", "pyi", "go", "java", "c", "h", "cc", "cpp", "cxx", "hh", "hpp", "hxx", "cs",
+            "swift", "kt", "kts", "rb", "js", "jsx", "mjs", "cjs", "sh", "bash", "zsh", "fish",
+            "ps1", "psm1", "psd1", "bat", "cmd", "yaml", "yml", "ini", "cfg", "conf", "xml",
+            "html", "htm", "css", "scss", "sql", "tex", "rst", "adoc", "markdown", "tsv",
         ] {
-            let path = dir.path().join(format!("input.{}", ext.to_ascii_uppercase()));
+            let path = dir
+                .path()
+                .join(format!("input.{}", ext.to_ascii_uppercase()));
             fs::write(&path, source).unwrap();
             let file = fs::File::open(&path).unwrap();
             let ctx = ExtractContext {
@@ -1243,7 +1251,9 @@ mod tests {
         ]);
         for output in [
             stack.extract_file(key, &ctx, &file).unwrap(),
-            stack.extract_bytes(key, &ctx, b"verified original").unwrap(),
+            stack
+                .extract_bytes(key, &ctx, b"verified original")
+                .unwrap(),
         ] {
             assert_eq!(output.key, key);
             assert_eq!(output.text, "verified original");
@@ -1429,7 +1439,11 @@ mod tests {
         for offset in offsets {
             writeln!(pdf, "{offset:010} 00000 n ").unwrap();
         }
-        writeln!(pdf, "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF").unwrap();
+        writeln!(
+            pdf,
+            "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
+        )
+        .unwrap();
 
         let mut office = zip::ZipWriter::new(Cursor::new(Vec::new()));
         for (name, xml) in [
@@ -1446,7 +1460,9 @@ mod tests {
                 r#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>verifiedofficepayload</w:t></w:r></w:p></w:body></w:document>"#,
             ),
         ] {
-            office.start_file(name, SimpleFileOptions::default()).unwrap();
+            office
+                .start_file(name, SimpleFileOptions::default())
+                .unwrap();
             office.write_all(xml.as_bytes()).unwrap();
         }
         let docx = office.finish().unwrap().into_inner();

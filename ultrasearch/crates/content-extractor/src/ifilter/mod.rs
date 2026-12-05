@@ -80,7 +80,9 @@ impl Extractor for IFilterExtractor {
         }
         let ext = super::resolve_ext(ctx).unwrap_or_default();
         if !supported_extension(&ext) {
-            return Err(ExtractError::Unsupported(format!("IFilter extension {ext:?}")));
+            return Err(ExtractError::Unsupported(format!(
+                "IFilter extension {ext:?}"
+            )));
         }
         if bytes.is_empty() {
             return TextOutput::new(ctx).finish(key);
@@ -100,9 +102,7 @@ fn failed(operation: &str, error: impl std::fmt::Display) -> ExtractError {
 /// Validate GUIDs before interpolating machine registration values into keys.
 /// Never ask CLSIDFromString to resolve arbitrary ProgIDs (it may register one).
 fn guid_number(value: &str) -> Result<u128, ExtractError> {
-    let inner = value
-        .strip_prefix('{')
-        .and_then(|v| v.strip_suffix('}'));
+    let inner = value.strip_prefix('{').and_then(|v| v.strip_suffix('}'));
     let Some(inner) = inner.filter(|v| v.len() == 36) else {
         return Err(failed("registration", "expected a braced GUID"));
     };
@@ -128,7 +128,9 @@ fn registered_filter(
     mut lookup: impl FnMut(&str) -> Result<Option<String>, ExtractError>,
 ) -> Result<u128, ExtractError> {
     if !supported_extension(ext) {
-        return Err(ExtractError::Unsupported(format!("IFilter extension {ext:?}")));
+        return Err(ExtractError::Unsupported(format!(
+            "IFilter extension {ext:?}"
+        )));
     }
     let missing = || ExtractError::Unsupported(format!("no machine-registered IFilter for .{ext}"));
     let persistent = match lookup(&format!(".{ext}\\PersistentHandler"))? {
@@ -138,16 +140,15 @@ fn registered_filter(
             // ProgID, whose CLSID in turn names its persistent handler.
             let progid = lookup(&format!(".{ext}"))?.ok_or_else(missing)?;
             if progid.is_empty()
-                || !progid.bytes().all(|b| {
-                    b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')
-                })
+                || !progid
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
             {
                 return Err(failed("registration", "invalid document ProgID"));
             }
             let application = lookup(&format!("{progid}\\CLSID"))?.ok_or_else(missing)?;
             guid_number(&application)?;
-            lookup(&format!("CLSID\\{application}\\PersistentHandler"))?
-                .ok_or_else(missing)?
+            lookup(&format!("CLSID\\{application}\\PersistentHandler"))?.ok_or_else(missing)?
         }
     };
     guid_number(&persistent)?;
@@ -253,8 +254,8 @@ impl TextOutput {
             } else {
                 u32::from(unit)
             };
-            let ch = char::from_u32(scalar)
-                .ok_or_else(|| failed("text", "invalid UTF-16 scalar"))?;
+            let ch =
+                char::from_u32(scalar).ok_or_else(|| failed("text", "invalid UTF-16 scalar"))?;
             if !self.push_char(ch) {
                 return Ok(false);
             }
@@ -325,14 +326,14 @@ mod native {
     use super::*;
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{
-        ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, E_NOINTERFACE, REGDB_E_CLASSNOTREG,
+        E_NOINTERFACE, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, REGDB_E_CLASSNOTREG,
         RPC_E_CHANGED_MODE, S_OK,
     };
     use windows::Win32::Storage::IndexServer::{
         CHUNK_EOC, CHUNK_EOP, CHUNK_EOS, CHUNK_EOW, CHUNK_NO_BREAK, CHUNK_TEXT,
-        FILTER_E_END_OF_CHUNKS, FILTER_E_NO_MORE_TEXT, FILTER_S_LAST_TEXT, IFilter,
+        FILTER_E_END_OF_CHUNKS, FILTER_E_NO_MORE_TEXT, FILTER_S_LAST_TEXT,
         IFILTER_INIT_APPLY_INDEX_ATTRIBUTES, IFILTER_INIT_CANON_PARAGRAPHS,
-        IFILTER_INIT_CANON_SPACES, IFILTER_INIT_INDEXING_ONLY, STAT_CHUNK,
+        IFILTER_INIT_CANON_SPACES, IFILTER_INIT_INDEXING_ONLY, IFilter, STAT_CHUNK,
     };
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
@@ -384,10 +385,7 @@ mod native {
             }
             return Err(failed("registry read", error));
         }
-        if bytes < 2
-            || bytes as usize > std::mem::size_of_val(&data)
-            || !bytes.is_multiple_of(2)
-        {
+        if bytes < 2 || bytes as usize > std::mem::size_of_val(&data) || !bytes.is_multiple_of(2) {
             return Err(failed("registry read", "invalid REG_SZ length"));
         }
         let value = &data[..bytes as usize / 2];
@@ -594,17 +592,11 @@ mod tests {
 
     #[test]
     fn limits_apply_to_the_whole_document_without_splitting_scalars() {
-        for (bytes, chars, expected) in [
-            (6, 100, "😀é"),
-            (100, 2, "😀é"),
-            (5, 100, "😀"),
-            (0, 0, ""),
-        ] {
+        for (bytes, chars, expected) in
+            [(6, 100, "😀é"), (100, 2, "😀é"), (5, 100, "😀"), (0, 0, "")]
+        {
             let mut input = Fixture {
-                chunks: VecDeque::from([
-                    text_chunk(Boundary::None),
-                    text_chunk(Boundary::None),
-                ]),
+                chunks: VecDeque::from([text_chunk(Boundary::None), text_chunk(Boundary::None)]),
                 text: VecDeque::from([part("😀", TextEnd::Last), part("éx", TextEnd::Last)]),
             };
             let out = collect_text(&mut input, &ctx(bytes, chars), key(), || Ok(())).unwrap();
@@ -730,7 +722,9 @@ mod tests {
             calls,
             [
                 ".rtf\\PersistentHandler".to_string(),
-                format!("CLSID\\{persistent}\\PersistentAddinsRegistered\\{{89BCB740-6119-101A-BCB7-00DD010655AF}}"),
+                format!(
+                    "CLSID\\{persistent}\\PersistentAddinsRegistered\\{{89BCB740-6119-101A-BCB7-00DD010655AF}}"
+                ),
             ]
         );
         let mut step = 0;

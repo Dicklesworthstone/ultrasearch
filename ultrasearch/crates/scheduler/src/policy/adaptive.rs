@@ -169,7 +169,10 @@ impl AdaptivePolicy {
                 .config
                 .content_batch_size
                 .min(BATCH_SIZE_MIN.min(batch_ceiling(&self.base)));
-            let cpu_floor = self.config.cpu_content_max.min(CPU_THRESHOLD_MIN.min(ceiling));
+            let cpu_floor = self
+                .config
+                .cpu_content_max
+                .min(CPU_THRESHOLD_MIN.min(ceiling));
             self.config.content_batch_size = self
                 .config
                 .content_batch_size
@@ -255,7 +258,8 @@ mod tests {
             queue.push(JobCategory::Content, Job::ContentIndex(key), 1024);
             let load = cpu_load(ambient);
             assert!(
-                crate::select_jobs(&mut queue, IdleState::DeepIdle, load, policy.config()).is_empty()
+                crate::select_jobs(&mut queue, IdleState::DeepIdle, load, policy.config())
+                    .is_empty()
             );
             let mut admitted = false;
             for second in 101..=220 {
@@ -322,8 +326,14 @@ mod tests {
                 policy.update_at(&load, start + Duration::from_secs(second));
                 assert!(policy.config().cpu_content_max <= reduced_cpu);
                 assert_eq!(policy.config().content_batch_size, reduced_batch);
-                assert!(!(policy.can_admit_content()
-                    && crate::allow_content_jobs(crate::IdleState::DeepIdle, load, policy.config())));
+                assert!(
+                    !(policy.can_admit_content()
+                        && crate::allow_content_jobs(
+                            crate::IdleState::DeepIdle,
+                            load,
+                            policy.config()
+                        ))
+                );
             }
         }
     }
@@ -444,7 +454,10 @@ mod tests {
             policy.reconfigure(base.clone());
             policy.update_at(&cpu_load(90.0), start + Duration::from_secs(second));
         }
-        assert_eq!(policy.config().content_batch_size, base.content_batch_size - 100);
+        assert_eq!(
+            policy.config().content_batch_size,
+            base.content_batch_size - 100
+        );
         let tuned_cpu = policy.config().cpu_content_max;
         policy.reconfigure(base.clone());
         assert_eq!(policy.config().cpu_content_max, tuned_cpu);
@@ -464,7 +477,12 @@ mod tests {
         assert_eq!(policy.config().content_batch_size, 3);
         assert_eq!(policy.config().cpu_content_max, 7.0);
         assert!(!policy.can_admit_content());
-        observe_seconds(&mut policy, &cpu_load(0.0), start + Duration::from_secs(6), 5);
+        observe_seconds(
+            &mut policy,
+            &cpu_load(0.0),
+            start + Duration::from_secs(6),
+            5,
+        );
         assert_eq!(policy.config().content_batch_size, 53);
         assert_eq!(policy.config().cpu_content_max, 12.0);
     }
@@ -511,7 +529,12 @@ mod tests {
             policy.update_at(&cpu_load(0.0), start + Duration::from_secs(7));
             assert!(policy.can_admit_content());
             assert_eq!(policy.config().content_batch_size, reduced);
-            observe_seconds(&mut policy, &cpu_load(0.0), start + Duration::from_secs(8), 4);
+            observe_seconds(
+                &mut policy,
+                &cpu_load(0.0),
+                start + Duration::from_secs(8),
+                4,
+            );
             assert_eq!(policy.config().content_batch_size, reduced + 50);
         }
     }
@@ -531,7 +554,12 @@ mod tests {
         // A backwards clock is another new observation window, not elapsed credit.
         policy.update_at(&cpu_load(0.0), start);
         assert_eq!(policy.config().content_batch_size, reduced);
-        observe_seconds(&mut policy, &cpu_load(0.0), start + Duration::from_secs(1), 4);
+        observe_seconds(
+            &mut policy,
+            &cpu_load(0.0),
+            start + Duration::from_secs(1),
+            4,
+        );
         assert_eq!(policy.config().content_batch_size, reduced + 50);
     }
 
@@ -559,8 +587,14 @@ mod tests {
             let mut policy = AdaptivePolicy::new(base.clone());
             observe_seconds(&mut policy, &load, Instant::now(), 5);
             assert!(policy.config().content_batch_size < base.content_batch_size);
-            assert!(!(policy.can_admit_content()
-                && crate::allow_content_jobs(crate::IdleState::DeepIdle, load, policy.config())));
+            assert!(
+                !(policy.can_admit_content()
+                    && crate::allow_content_jobs(
+                        crate::IdleState::DeepIdle,
+                        load,
+                        policy.config()
+                    ))
+            );
         }
     }
 }

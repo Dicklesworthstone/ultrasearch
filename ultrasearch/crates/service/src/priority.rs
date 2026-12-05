@@ -77,8 +77,7 @@ pub fn apply_service_priorities() -> anyhow::Result<()> {
         use windows::Win32::Foundation::ERROR_THREAD_MODE_NOT_BACKGROUND;
         use windows::Win32::System::Threading::{
             GetCurrentProcess, GetCurrentThread, NORMAL_PRIORITY_CLASS, SetPriorityClass,
-            SetThreadPriority, THREAD_MODE_BACKGROUND_END, THREAD_PRIORITY,
-            THREAD_PRIORITY_NORMAL,
+            SetThreadPriority, THREAD_MODE_BACKGROUND_END, THREAD_PRIORITY, THREAD_PRIORITY_NORMAL,
         };
         use windows::core::HRESULT;
 
@@ -190,14 +189,20 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
             if let Some(status) = child.0.try_wait()? {
-                ensure!(status.success(), "native priority regression failed: {status}");
+                ensure!(
+                    status.success(),
+                    "native priority regression failed: {status}"
+                );
                 ensure!(
                     std::fs::read(&proof_path)? == b"normal-priority-and-no-background-mode",
                     "child must actually execute the priority assertions, not match zero tests"
                 );
                 return Ok(());
             }
-            ensure!(Instant::now() < deadline, "native priority regression timed out");
+            ensure!(
+                Instant::now() < deadline,
+                "native priority regression timed out"
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
     }

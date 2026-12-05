@@ -16,7 +16,7 @@ pub fn trim_working_set() {
 
     #[cfg(target_os = "windows")]
     {
-        use windows::Win32::System::Memory::{HEAP_FLAGS, GetProcessHeap, HeapCompact};
+        use windows::Win32::System::Memory::{GetProcessHeap, HEAP_FLAGS, HeapCompact};
         unsafe {
             if let Ok(heap) = GetProcessHeap() {
                 let _ = HeapCompact(heap, HEAP_FLAGS(0));

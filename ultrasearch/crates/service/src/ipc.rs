@@ -16,13 +16,13 @@ use crate::status::make_status_response;
 #[cfg(windows)]
 use crate::status_provider::status_snapshot;
 use anyhow::{Context, Result};
+#[cfg(all(windows, test))]
+use ipc::StatusResponse;
 #[cfg(windows)]
 use ipc::{
     MetricsSnapshot, ReloadConfigRequest, ReloadConfigResponse, RescanRequest, RescanResponse,
     SearchRequest, StatusRequest,
 };
-#[cfg(all(windows, test))]
-use ipc::StatusResponse;
 use ipc::{SearchResponse, framing};
 #[cfg(windows)]
 use std::io::Cursor;
@@ -329,7 +329,10 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T> + Send + 'static,
 {
-    anyhow::ensure!(!budget.is_zero(), "IPC request processing deadline exceeded");
+    anyhow::ensure!(
+        !budget.is_zero(),
+        "IPC request processing deadline exceeded"
+    );
     let started = Instant::now();
     tokio::time::timeout(budget, async move {
         let permit = lane
@@ -766,8 +769,16 @@ mod transport_tests {
         }
         let bytes = [1, 0, 0, 0, 7];
         let mut reader = bytes.as_slice();
-        assert!(read_request_frame(&mut reader, Duration::ZERO).await.is_err());
-        assert_eq!(reader, bytes.as_slice(), "zero budget must not consume a partial frame");
+        assert!(
+            read_request_frame(&mut reader, Duration::ZERO)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            reader,
+            bytes.as_slice(),
+            "zero budget must not consume a partial frame"
+        );
     }
 
     #[tokio::test]
@@ -882,27 +893,22 @@ mod transport_tests {
             let lane = Arc::new(Semaphore::new(1));
             let called = Arc::new(AtomicBool::new(false));
             let marker = Arc::clone(&called);
-            let result = run_bounded_dispatch(
-                Arc::clone(&lane),
-                Duration::from_millis(10),
-                move || {
+            let result =
+                run_bounded_dispatch(Arc::clone(&lane), Duration::from_millis(10), move || {
                     marker.store(true, Ordering::SeqCst);
                     Ok(())
-                },
-            )
-            .await;
+                })
+                .await;
             assert!(result.is_err());
             assert!(!called.load(Ordering::SeqCst));
             assert!(Arc::clone(&lane).try_acquire_owned().is_err());
             release_tx.send(()).unwrap();
             blocker.await.unwrap();
-            let permit = tokio::time::timeout(
-                Duration::from_secs(2),
-                Arc::clone(&lane).acquire_owned(),
-            )
-            .await
-            .unwrap()
-            .unwrap();
+            let permit =
+                tokio::time::timeout(Duration::from_secs(2), Arc::clone(&lane).acquire_owned())
+                    .await
+                    .unwrap()
+                    .unwrap();
             assert!(
                 !called.load(Ordering::SeqCst),
                 "an expired queued query ran after its caller left"
@@ -932,12 +938,11 @@ mod transport_tests {
             assert_eq!(search_lane.available_permits(), 0);
         }
         drop(held);
-        let failed = run_bounded_dispatch::<(), _>(
-            Arc::clone(&search_lane),
-            MAX_DISPATCH_TIME,
-            || anyhow::bail!("simulated query failure"),
-        )
-        .await;
+        let failed =
+            run_bounded_dispatch::<(), _>(Arc::clone(&search_lane), MAX_DISPATCH_TIME, || {
+                anyhow::bail!("simulated query failure")
+            })
+            .await;
         assert!(
             failed
                 .unwrap_err()
