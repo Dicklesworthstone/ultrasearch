@@ -8,12 +8,16 @@ use std::path::Path;
 use anyhow::{Context, Result, ensure};
 use core_types::{DocKey, FileFlags, FileMeta, normalize_index_path};
 pub use tantivy::IndexWriter;
+use tantivy::directory::MmapDirectory;
 use tantivy::{
     Index, IndexSettings, ReloadPolicy, Term, schema::document::TantivyDocument, schema::*,
 };
 use uuid::Uuid;
 
 pub mod log_analysis;
+mod retry_directory;
+
+pub use retry_directory::RetryingDirectory;
 
 /// Field handles for the content index schema.
 #[derive(Debug, Clone)]
@@ -81,12 +85,16 @@ fn setup_index(index: &Index) {
 pub fn open_or_create(path: &Path) -> Result<ContentIndex> {
     let (schema, fields) = build_schema();
     let index = if path.join("meta.json").exists() {
-        let index = Index::open_in_dir(path)?;
+        let index = Index::open(RetryingDirectory::new(MmapDirectory::open(path)?))?;
         validate_schema(&index).with_context(|| format!("content index {}", path.display()))?;
         index
     } else {
         std::fs::create_dir_all(path)?;
-        Index::create_in_dir(path, schema)?
+        Index::create(
+            RetryingDirectory::new(MmapDirectory::open(path)?),
+            schema,
+            IndexSettings::default(),
+        )?
     };
     setup_index(&index);
     Ok(ContentIndex { index, fields })
